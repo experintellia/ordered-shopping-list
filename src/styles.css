@@ -37,6 +37,8 @@ html,
 body {
   margin: 0;
   height: 100%;
+  /* the viewport reads this from <html>, not <body>: no page bounce/pull-to-refresh */
+  overscroll-behavior: none;
 }
 
 body {
@@ -48,7 +50,6 @@ body {
     "Segoe UI",
     Roboto,
     sans-serif;
-  overscroll-behavior: none;
 }
 
 #app {
@@ -273,6 +274,7 @@ main.content {
   gap: 8px;
   overflow-x: auto;
   padding: 4px 16px 10px;
+  overscroll-behavior: none;
   scrollbar-width: none;
 }
 .aisle-switch::-webkit-scrollbar {
@@ -316,6 +318,8 @@ main.content {
   align-items: flex-start;
   overflow: auto;
   scroll-snap-type: x proximity;
+  /* no sideways rubber-band past first/last column; vertical keeps its bounce */
+  overscroll-behavior-x: none;
   padding: 0 12px 12px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -456,6 +460,7 @@ form.addbar .suggestions {
   right: 0;
   max-height: 40vh;
   overflow-y: auto;
+  overscroll-behavior: none;
   background: var(--bg);
   border-top: 1px solid var(--border);
 }
@@ -498,6 +503,7 @@ form.addbar .suggestions button {
   animation: slideup 0.2s ease;
   max-height: 80vh;
   overflow-y: auto;
+  overscroll-behavior: none;
 }
 @keyframes slideup {
   from {
