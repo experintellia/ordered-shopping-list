@@ -4,6 +4,17 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-22
+
+### Fixed
+
+- Page-level overscroll bounce and pull-to-refresh are now actually disabled
+  on iOS: `overscroll-behavior` moved from `<body>` (ignored by the viewport)
+  to `<html>`.
+- The aisle chip row, suggestion list and bottom sheet no longer bounce or
+  chain scrolling; the kanban board no longer rubber-bands sideways past the
+  first/last column. The main list keeps its native vertical bounce.
+
 ## [0.4.0] - 2026-07-20
 
 ### Fixed
