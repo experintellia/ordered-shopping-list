@@ -10,15 +10,14 @@ import { Draggable, DraggableData } from "./draggable";
 import {
   addCustomAisle,
   deleteCustomAisle,
-  deleteItem,
   effectiveAisleOrder,
   exportState,
   importState,
   isCustomAisle,
   itemsByAisle,
+  moveAisle,
   recategorize,
   renameItem,
-  setAisleOrder,
 } from "../store";
 import { LangPref } from "../i18n";
 import { useStore } from "../react-store";
@@ -27,7 +26,11 @@ import { ActionRow, DoneButton, Sheet, SheetTitle, useUI } from "./ui";
 
 // ---- item menu ---------------------------------------------------------------
 
-export function ItemSheet(props: { id: string; onClose: () => void }) {
+export function ItemSheet(props: {
+  id: string;
+  onDelete: (id: string) => void;
+  onClose: () => void;
+}) {
   const { t, label } = useUI();
   useStore();
   const [mode, setMode] = useState<"menu" | "move" | "rename">("menu");
@@ -66,7 +69,7 @@ export function ItemSheet(props: { id: string; onClose: () => void }) {
             label={"🗑 " + t("menu_delete")}
             danger
             onClick={() => {
-              deleteItem(item.id);
+              props.onDelete(item.id);
               props.onClose();
             }}
           />
@@ -110,11 +113,10 @@ function DraggableRow(props: {
   cat: string;
   index: number;
   count: number;
-  order: string[];
   label: string;
   countLabel: string;
   custom: boolean;
-  onCommit: (next: string[]) => void;
+  onMove: (to: number) => void;
   onDelete: () => void;
   onDragMove: (from: number, to: number) => void;
   onDragEnd: () => void;
@@ -152,12 +154,7 @@ function DraggableRow(props: {
       onStop={(_e: unknown, d: DraggableData) => {
         setPos({ x: 0, y: 0 });
         const target = targetFor(d.y);
-        if (target !== props.index) {
-          const next = [...props.order];
-          const [m] = next.splice(props.index, 1);
-          next.splice(target, 0, m);
-          props.onCommit(next);
-        }
+        if (target !== props.index) props.onMove(target);
         props.onDragEnd();
       }}
     >
@@ -190,25 +187,14 @@ function DraggableRow(props: {
 export function ManageSheet(props: { onClose: () => void }) {
   const { t, label } = useUI();
   useStore();
-  const ext = effectiveAisleOrder();
-  const extKey = ext.join("|");
-  const [order, setOrder] = useState<string[]>(ext);
+  const order = effectiveAisleOrder();
   const [newName, setNewName] = useState("");
   // live drop indicator: where the dragged row would land
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
 
-  // adopt external order changes (e.g. a peer reordered, or a group was added)
-  useEffect(() => {
-    setOrder((prev) => (prev.join("|") === extKey ? prev : extKey.split("|")));
-  }, [extKey]);
-
   const counts = new Map<string, number>();
   for (const g of itemsByAisle()) counts.set(g.category, g.items.length);
 
-  const commit = (next: string[]) => {
-    setOrder(next);
-    setAisleOrder(next);
-  };
   const addGroup = () => {
     const n = newName.trim();
     if (!n) return;
@@ -234,11 +220,10 @@ export function ManageSheet(props: { onClose: () => void }) {
                 cat={cat}
                 index={index}
                 count={order.length}
-                order={order}
                 custom={isCustomAisle(cat)}
                 label={label(cat)}
                 countLabel={c ? ` · ${c}` : " " + t("empty_suffix")}
-                onCommit={commit}
+                onMove={(to) => moveAisle(cat, to)}
                 onDelete={() => {
                   if (window.confirm(t("delete_group_confirm")))
                     deleteCustomAisle(cat);

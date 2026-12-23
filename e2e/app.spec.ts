@@ -182,6 +182,34 @@ test("swipe a row left to delete it (feature I)", async ({ page }) => {
   await page.mouse.up();
 
   await expect(page.locator(".row", { hasText: "Tomatoes" })).toHaveCount(0);
+
+  // a swipe deletes for everyone, so it can be undone
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, "Tomatoes")).toBeVisible();
+  await expect(page.locator(".undobar")).toHaveCount(0);
+});
+
+test("tap targets are at least 44 px", async ({ page }) => {
+  await addItem(page, "Tomatoes");
+  const expectTappable = async (selector: string) => {
+    const targets = await page.locator(selector).all();
+    expect(targets.length, selector).toBeGreaterThan(0);
+    for (const target of targets) {
+      const box = (await target.boundingBox())!;
+      expect(box.width, selector).toBeGreaterThanOrEqual(44);
+      expect(box.height, selector).toBeGreaterThanOrEqual(44);
+    }
+  };
+  await expectTappable("header button");
+  await expectTappable(".item-menu-btn");
+  await expectTappable("form.addbar input, form.addbar button");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await expectTappable(".chip");
+  await expectTappable(".item-menu-btn");
+  await page.getByRole("button", { name: "Aisles" }).click();
+  await page.getByPlaceholder("New group name").fill("Garage");
+  await page.locator(".add-group button").click();
+  await expectTappable(".add-group input, .add-group button, .del-aisle");
 });
 
 async function openSettings(page: Page) {

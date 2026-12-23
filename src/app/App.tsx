@@ -1,11 +1,17 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LangPref,
   getLangPref,
   resolveLang,
   setLangPref as persistLangPref,
 } from "../i18n";
-import { addItem, checkedItemNames } from "../store";
+import {
+  DeletedItem,
+  addItem,
+  checkedItemNames,
+  deleteItem,
+  restoreItem,
+} from "../store";
 import { useStore } from "../react-store";
 import { BoardView, ListView } from "./views";
 import {
@@ -163,6 +169,35 @@ function AddBar() {
   );
 }
 
+const UNDO_MS = 8000;
+
+// Deleting is one swipe and applies to everyone, so offer a way back.
+function UndoBar(props: { deleted: DeletedItem; onClose: () => void }) {
+  const { t } = useUI();
+  const { deleted, onClose } = props;
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const timer = setTimeout(() => close.current(), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [deleted]);
+  return (
+    <div className="undobar" role="status">
+      <span className="name">
+        {t("undo_deleted").replace("{name}", () => deleted.item.name)}
+      </span>
+      <button
+        onClick={() => {
+          restoreItem(deleted);
+          onClose();
+        }}
+      >
+        {t("undo_button")}
+      </button>
+    </div>
+  );
+}
+
 export function App() {
   useStore();
   const [view, setView] = usePref<View>("grocery.view", "list");
@@ -181,6 +216,8 @@ export function App() {
   const setNotify = (v: boolean) => setNotifyPref(v ? "1" : "0");
   const [langPref, setLangPrefState] = useState<LangPref>(getLangPref());
   const [overlay, setOverlay] = useState<OverlayState>(null);
+  const [deleted, setDeleted] = useState<DeletedItem | null>(null);
+  const onDelete = (id: string) => setDeleted(deleteItem(id));
 
   const lang = resolveLang(langPref);
   const changeLang = (p: LangPref) => {
@@ -203,6 +240,7 @@ export function App() {
           <ListView
             groups={groups}
             showWho={showWho}
+            onDelete={onDelete}
             onOpenMenu={(id) => setOverlay({ kind: "item", id })}
           />
         ) : (
@@ -213,11 +251,16 @@ export function App() {
           />
         )}
       </main>
+      <div className="undo-anchor">
+        {deleted ? (
+          <UndoBar deleted={deleted} onClose={() => setDeleted(null)} />
+        ) : null}
+      </div>
       <AddBar />
       {overlay ? (
         <Overlay onClose={close}>
           {overlay.kind === "item" ? (
-            <ItemSheet id={overlay.id} onClose={close} />
+            <ItemSheet id={overlay.id} onDelete={onDelete} onClose={close} />
           ) : overlay.kind === "manage" ? (
             <ManageSheet onClose={close} />
           ) : overlay.kind === "settings" ? (

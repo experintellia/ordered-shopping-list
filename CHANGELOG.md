@@ -4,6 +4,24 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Reordering aisles on two devices at once no longer lists every aisle twice.
+  A reorder now only writes the aisle that moved, so concurrent moves merge.
+  Orders that already contain duplicates are repaired on open and on import.
+- Two people creating the same group at once no longer creates it twice.
+- "Hide after restart" keeps items that someone else checks visible until
+  restart, instead of making them vanish from the open list.
+- Light mode contrast: green and grey are darker and reach at least 4.5:1.
+- Buttons, inputs and menu targets are at least 44 px. Aisle and settings
+  headings are 15 px.
+
+### Added
+
+- Undo bar after deleting an item, by swipe or from the menu.
+
 ## [0.4.1] - 2026-12-22
 
 ### Fixed

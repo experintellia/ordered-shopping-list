@@ -3,13 +3,15 @@
   --surface: #ffffff;
   --surface-2: #ececef;
   --text: #1c1c1e;
-  --text-dim: #8a8a8e;
-  --accent: #34c759;
+  /* both keep at least 4.5:1 against every light surface they are used on */
+  --text-dim: #636366;
+  --accent: #1e7a34;
   --accent-text: #ffffff;
   --border: #e0e0e3;
   --danger: #ff3b30;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   --radius: 14px;
+  --tap: 44px; /* minimum size of anything tappable */
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -103,6 +105,8 @@ h1 {
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
+  min-width: var(--tap);
+  min-height: var(--tap);
   padding: 8px 12px;
   border-radius: 999px;
   cursor: pointer;
@@ -126,6 +130,7 @@ h1 {
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
+  min-height: var(--tap);
   padding: 7px 10px;
   border-radius: 8px;
   cursor: pointer;
@@ -159,7 +164,7 @@ main.content {
   margin: 0 16px 18px;
 }
 .section h2 {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -257,8 +262,10 @@ main.content {
   color: var(--text-dim);
   font-size: 20px;
   line-height: 1;
-  padding: 6px 6px 6px 10px;
-  margin: -6px -6px -6px 0;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  margin: -10px -10px -10px 0; /* tall target without a taller row */
   border-radius: 8px;
   cursor: pointer;
   touch-action: none;
@@ -287,6 +294,7 @@ main.content {
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
+  min-height: var(--tap);
   padding: 7px 14px;
   border-radius: 999px;
   cursor: pointer;
@@ -409,6 +417,51 @@ main.content {
   margin-top: 30px;
 }
 
+/* ---- undo bar ---- */
+/* zero-height anchor above the add bar, so showing the bar moves nothing */
+.undo-anchor {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.undobar {
+  position: absolute;
+  bottom: 8px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 16px;
+  background: var(--text);
+  color: var(--bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.undobar .name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.undobar button {
+  flex: 0 0 auto;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* ---- add bar ---- */
 form.addbar {
   position: relative;
@@ -426,6 +479,8 @@ form.addbar {
 }
 form.addbar input {
   flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--tap);
   border: none;
   background: var(--surface);
   color: var(--text);
@@ -555,7 +610,7 @@ form.addbar .suggestions button {
   font-weight: 700;
 }
 .sheet .section-label {
-  font-size: 12px;
+  font-size: 15px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-dim);
@@ -570,7 +625,7 @@ form.addbar .suggestions button {
   margin-bottom: 16px;
 }
 .settings-group-label {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -669,8 +724,10 @@ form.addbar .suggestions button {
   line-height: 1;
   color: var(--text-dim);
   cursor: grab;
-  padding: 4px 6px;
-  margin: -4px 0;
+  width: var(--tap);
+  text-align: center;
+  padding: 12px 0;
+  margin: -12px 0 -12px -12px;
   touch-action: none; /* let pointer drag work without scrolling */
   user-select: none;
 }
@@ -718,8 +775,9 @@ form.addbar .suggestions button {
   background: transparent;
   color: var(--danger);
   font-size: 16px;
-  width: 32px;
-  height: 32px;
+  width: var(--tap);
+  height: var(--tap);
+  margin: -10px -12px -10px 0;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -735,6 +793,8 @@ form.addbar .suggestions button {
 }
 .add-group input {
   flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--tap);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
