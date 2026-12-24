@@ -131,3 +131,7 @@ public/
 - `overrides: Y.Map<normalizedName, category>` — shared learned recategorizations.
 - `customAisles: Y.Array<string>` — user-created groups (shared). Categories are
   free strings, so an item's `category` may be a built-in key or a custom name.
+
+## License
+
+[MIT](LICENSE)
