@@ -188,3 +188,66 @@ describe("undo delete", () => {
     expect(a.store.allItems().map((i) => i.name)).toEqual(["pasta"]);
   });
 });
+
+describe("importing files", () => {
+  const file = (over: object) => ({
+    version: 1 as const,
+    exportedAt: 0,
+    items: [],
+    aisleOrder: [],
+    overrides: {},
+    customAisles: [],
+    ...over,
+  });
+
+  it("leaves the list alone when the file is damaged", async () => {
+    const { a, b } = await twoPeers();
+    a.store.addItem("Milk");
+    await settle();
+    const damaged = [
+      { items: [null] },
+      { items: ["Milk"] },
+      { items: [{ name: { toString: 1 } }] },
+      { customAisles: [{ toString: 1 }] },
+    ];
+    for (const over of damaged) {
+      expect(() => a.store.importState(file(over) as never)).toThrow();
+    }
+    a.store.addItem("Bread");
+    await settle();
+    const names = b.store.allItems().map((i) => i.name);
+    expect(names.sort()).toEqual(["Bread", "Milk"]);
+  });
+
+  // v0.4.1 left groups out of aisleOrder until the next reorder
+  it.each([
+    ["the default order", (_: string[]) => [] as string[]],
+    ["a custom order", (builtIn: string[]) => [...builtIn].reverse()],
+  ])("keeps the order when a group is deleted, with %s", async (_, order) => {
+    const { a, b } = await twoPeers();
+    const builtIn = a.store.effectiveAisleOrder();
+    a.store.importState(
+      file({
+        aisleOrder: order(builtIn),
+        customAisles: ["Garage", "Pets", "Garden"],
+      }),
+    );
+    const expected = order(builtIn).length ? order(builtIn) : builtIn;
+    expect(a.store.effectiveAisleOrder()).toEqual([
+      ...expected,
+      "Garage",
+      "Pets",
+      "Garden",
+    ]);
+    a.store.moveAisle("Snacks", builtIn.length); // between Garage and Pets
+    const before = a.store.effectiveAisleOrder();
+    expect(before.slice(-4)).toEqual(["Garage", "Snacks", "Pets", "Garden"]);
+    a.store.deleteCustomAisle("Garage");
+    await settle();
+    for (const p of [a, b]) {
+      expect(p.store.effectiveAisleOrder()).toEqual(
+        before.filter((x) => x !== "Garage"),
+      );
+    }
+  });
+});

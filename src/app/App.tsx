@@ -44,6 +44,24 @@ function usePref<T extends string>(key: string, def: T): [T, (v: T) => void] {
     },
   ];
 }
+
+// Drawn instead of the "⚙" character, whose size depends on the device's fonts.
+function GearIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M10.4 5.0L10.5 2.1L13.5 2.1L13.6 5.0L15.8 5.9L17.9 4.0L20.0 6.1L18.1 8.2L19.0 10.4L21.9 10.5L21.9 13.5L19.0 13.6L18.1 15.8L20.0 17.9L17.9 20.0L15.8 18.1L13.6 19.0L13.5 21.9L10.5 21.9L10.4 19.0L8.2 18.1L6.1 20.0L4.0 17.9L5.9 15.8L5.0 13.6L2.1 13.5L2.1 10.5L5.0 10.4L5.9 8.2L4.0 6.1L6.1 4.0L8.2 5.9Z" />
+    </svg>
+  );
+}
+
 function Header(props: {
   view: View;
   setView: (v: View) => void;
@@ -57,11 +75,11 @@ function Header(props: {
         <h1>{t("app_title")}</h1>
         <div className="headerbtns">
           <button
-            className="iconbtn"
+            className="iconbtn gear"
             aria-label={t("header_settings")}
             onClick={props.onSettings}
           >
-            ⚙
+            <GearIcon />
           </button>
           <button className="iconbtn" onClick={props.onManage}>
             {t("header_aisles")}
@@ -217,7 +235,12 @@ export function App() {
   const [langPref, setLangPrefState] = useState<LangPref>(getLangPref());
   const [overlay, setOverlay] = useState<OverlayState>(null);
   const [deleted, setDeleted] = useState<DeletedItem | null>(null);
-  const onDelete = (id: string) => setDeleted(deleteItem(id));
+  const onDelete = (id: string) => {
+    // a swipe leaves the add field focused, and its suggestions would cover the
+    // undo bar
+    (document.activeElement as HTMLElement | null)?.blur();
+    setDeleted(deleteItem(id));
+  };
 
   const lang = resolveLang(langPref);
   const changeLang = (p: LangPref) => {
@@ -235,7 +258,7 @@ export function App() {
         onSettings={() => setOverlay({ kind: "settings" })}
         onManage={() => setOverlay({ kind: "manage" })}
       />
-      <main className="content">
+      <main className={"content " + view}>
         {view === "list" ? (
           <ListView
             groups={groups}

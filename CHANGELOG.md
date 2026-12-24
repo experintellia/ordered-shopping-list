@@ -17,6 +17,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Light mode contrast: green and grey are darker and reach at least 4.5:1.
 - Buttons, inputs and menu targets are at least 44 px. Aisle and settings
   headings are 15 px.
+- The settings icon is larger and looks the same on every device.
+- Scrolling the list works when the touch starts on an item's ⋮ button.
+- Importing a damaged file shows an error instead of wiping the list for
+  everyone.
+- Deleting a group no longer reorders other aisles in lists imported from an
+  older version.
 
 ### Added
 

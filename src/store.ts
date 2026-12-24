@@ -541,6 +541,32 @@ export function importState(data: ExportData): void {
   if (!data || data.version !== 1 || !Array.isArray(data.items)) {
     throw new Error("Unrecognized import format");
   }
+  // Read the whole file before touching the list: Yjs has no rollback, so an
+  // error halfway through the transaction would wipe the list for everyone.
+  const items = data.items.map((it) => {
+    if (!it || typeof it !== "object") {
+      throw new Error("Unrecognized import format");
+    }
+    return Object.entries({
+      name: String(it.name ?? ""),
+      category: String(it.category ?? "Other"),
+      checked: Boolean(it.checked),
+      addedBy: String(it.addedBy ?? ""),
+      ts: Number(it.ts ?? Date.now()),
+    });
+  });
+  const strings = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  const groups = strings(data.customAisles);
+  let order = strings(data.aisleOrder);
+  // Files from older versions can leave groups out of the order. List them, or
+  // deleting one would shift the others against aisles with a fixed position.
+  if (groups.length) order.push(...CATEGORIES, ...groups);
+  // those files can also list aisles more than once
+  order = uniqueBy(order, (a) => a);
+  const overrides = Object.entries(data.overrides ?? {}).map(
+    ([k, v]) => [k, String(v)] as const,
+  );
+
   ydoc.transact(() => {
     for (const id of [...yItems.keys()]) yItems.delete(id);
     yAisleOrder.delete(0, yAisleOrder.length);
@@ -548,30 +574,12 @@ export function importState(data: ExportData): void {
     for (const k of [...yOverrides.keys()]) yOverrides.delete(k);
     yCustomAisles.delete(0, yCustomAisles.length);
 
-    for (const it of data.items) {
-      const m = new Y.Map<unknown>();
-      yItems.set(newId(), m);
-      m.set("name", String(it.name ?? ""));
-      m.set("category", String(it.category ?? "Other"));
-      m.set("checked", Boolean(it.checked));
-      m.set("addedBy", String(it.addedBy ?? ""));
-      m.set("ts", Number(it.ts ?? Date.now()));
+    for (const fields of items) {
+      yItems.set(newId(), new Y.Map<unknown>(fields));
     }
-    if (Array.isArray(data.aisleOrder)) {
-      // files exported by older versions can list aisles more than once
-      yAisleOrder.insert(
-        0,
-        uniqueBy(data.aisleOrder.map(String), (a) => a),
-      );
-    }
-    if (data.overrides) {
-      for (const [k, v] of Object.entries(data.overrides)) {
-        yOverrides.set(k, String(v));
-      }
-    }
-    if (Array.isArray(data.customAisles)) {
-      yCustomAisles.insert(0, data.customAisles.map(String));
-    }
+    yAisleOrder.insert(0, order);
+    for (const [k, v] of overrides) yOverrides.set(k, v);
+    yCustomAisles.insert(0, groups);
   });
   flush();
 }
