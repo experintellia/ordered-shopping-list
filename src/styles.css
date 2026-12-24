@@ -111,6 +111,15 @@ h1 {
   border-radius: 999px;
   cursor: pointer;
 }
+.iconbtn.gear {
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.iconbtn.gear svg {
+  width: 26px;
+  height: 26px;
+}
 .iconbtn:active {
   opacity: 0.6;
 }
