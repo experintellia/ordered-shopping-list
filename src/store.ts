@@ -23,8 +23,11 @@ const ydoc = new Y.Doc();
 
 /** id -> Y.Map<{name, category, checked, addedBy, ts}> */
 const yItems = ydoc.getMap<Y.Map<unknown>>("items");
-/** custom store layout; empty until the household reorders aisles */
+/** starting store layout from an import or an older version; read-only
+ *  otherwise. Reorders go to yAislePos, never here (see moveAisle). */
 const yAisleOrder = ydoc.getArray<string>("aisleOrder");
+/** aisle -> sort position, only for aisles that were moved or created */
+const yAislePos = ydoc.getMap<number>("aislePos");
 /** normalizedName -> Aisle, shared learned recategorizations */
 const yOverrides = ydoc.getMap<string>("overrides");
 /** user-created custom group names (shared) */
@@ -37,8 +40,18 @@ const webxdc = window.webxdc;
 // this only needs to be right by then — addItem's synchronous flush() ensures it.
 let freshStart = false;
 
+// Reopening the app replays the whole chat history through the same listener as
+// live updates. The host resolves this promise once that replay is done.
+let historyLoaded = false;
+
 const provider = new WebxdcProvider({
-  webxdc,
+  webxdc: {
+    sendUpdate: (update, descr) => webxdc.sendUpdate(update, descr),
+    setUpdateListener: async (listener, serial) => {
+      await webxdc.setUpdateListener(listener, serial);
+      historyLoaded = true;
+    },
+  },
   ydoc,
   autosaveInterval: 10 * 1000,
   getEditInfo: () => {
@@ -81,22 +94,37 @@ export function getSnapshot(): number {
 
 function notify(): void {
   version++;
-  scheduleDedupe();
+  scheduleCleanup();
   for (const fn of listeners) fn();
 }
 
-yItems.observeDeep(notify);
+yItems.observeDeep((events) => {
+  if (historyLoaded) trackChecks(events);
+  notify();
+});
 yAisleOrder.observe(notify);
+yAislePos.observe(notify);
 yOverrides.observe(notify);
 yCustomAisles.observe(notify);
 
-// Items the local user checked during THIS app session (reset on reload). Used
-// by the "keep just-checked items visible until restart" visibility mode so a
-// misclick can be corrected without revealing the whole backlog of completed
-// items. Not synced — it is a per-device, per-session affordance.
+// Items checked by anyone during THIS app session (reset on reload). Used by the
+// "keep just-checked items visible until restart" visibility mode so a misclick
+// can be corrected, and an item a peer checks doesn't vanish as if deleted,
+// without revealing the whole backlog of completed items. Not synced — it is a
+// per-device, per-session affordance.
 const sessionChecked = new Set<string>();
 export function wasCheckedThisSession(id: string): boolean {
   return sessionChecked.has(id);
+}
+
+function trackChecks(events: Y.YEvent<Y.AbstractType<unknown>>[]): void {
+  for (const e of events) {
+    if (!(e.target instanceof Y.Map) || e.target === yItems) continue;
+    const change = e.changes.keys.get("checked");
+    if (change && !change.oldValue && e.target.get("checked")) {
+      sessionChecked.add(String(e.path[0]));
+    }
+  }
 }
 
 // --- reads --------------------------------------------------------------------
@@ -118,8 +146,18 @@ export function allItems(): Item[] {
   return out;
 }
 
+/** Group names are unique regardless of case. */
+const aisleKey = (name: Aisle) => name.toLowerCase();
+
+/** First occurrence wins, so all peers pick the same survivor. */
+function uniqueBy(list: string[], key: (s: string) => string): string[] {
+  const seen = new Set<string>();
+  return list.filter((s) => !seen.has(key(s)) && seen.add(key(s)));
+}
+
 export function customAisles(): Aisle[] {
-  return yCustomAisles.toArray();
+  // two peers creating the same group at once leave two entries until cleanup()
+  return uniqueBy(yCustomAisles.toArray(), aisleKey);
 }
 
 /** Every known aisle: built-in categories plus custom groups. */
@@ -127,17 +165,22 @@ export function knownAisles(): Aisle[] {
   return [...CATEGORIES, ...customAisles()];
 }
 
-/**
- * Effective aisle order: the shared custom order if set, otherwise the default
- * layout. Any known aisle missing from a stored order is appended; stale
- * entries (e.g. a deleted custom group) are dropped.
- */
+/** Sort position of every aisle: its explicit position if it has one, otherwise
+ *  its index in the starting layout. */
+function aislePositions(): Map<Aisle, number> {
+  const base = uniqueBy([...yAisleOrder.toArray(), ...knownAisles()], (a) => a);
+  const pos = new Map(base.map((a, i) => [a, i]));
+  yAislePos.forEach((p, a) => pos.set(a, p));
+  return pos;
+}
+
+/** All known aisles, each exactly once, in the shared store layout. */
 export function effectiveAisleOrder(): Aisle[] {
-  const known = knownAisles();
-  const stored = yAisleOrder.toArray();
-  const order = stored.length ? [...stored] : [...known];
-  for (const a of known) if (!order.includes(a)) order.push(a);
-  return order.filter((a) => known.includes(a));
+  const pos = aislePositions();
+  // peers can pick the same position concurrently; break ties by name
+  return knownAisles().sort(
+    (a, b) => pos.get(a)! - pos.get(b)! || (a < b ? -1 : 1),
+  );
 }
 
 export interface AisleGroup {
@@ -232,20 +275,56 @@ export function addItem(rawName: string): void {
   flush();
 }
 
-// Collapse duplicate-named items (e.g. created by two peers adding the same
-// thing concurrently). Deterministic across peers — keep the earliest by
-// (ts, id), merge "checked" if any duplicate was checked, delete the rest — so
-// every peer converges on the same result. Scheduled off the observe path.
-let dedupePending = false;
-function scheduleDedupe(): void {
-  if (dedupePending) return;
-  dedupePending = true;
+// Repair what concurrent edits can leave behind. Scheduled off the observe path.
+let cleanupPending = false;
+function scheduleCleanup(): void {
+  if (cleanupPending) return;
+  cleanupPending = true;
   queueMicrotask(() => {
-    dedupePending = false;
+    cleanupPending = false;
     dedupe();
+    dedupeAisles();
   });
 }
 
+/** Delete repeated entries, keeping the first. Every peer keeps the same one, so
+ *  concurrent cleanups can't delete an entry entirely. */
+function pruneDuplicates(
+  arr: Y.Array<string>,
+  key: (s: string) => string,
+): void {
+  const keys = arr.toArray().map(key);
+  for (let i = keys.length - 1; i > 0; i--) {
+    if (keys.indexOf(keys[i]) < i) arr.delete(i, 1);
+  }
+}
+
+// Collapse groups created twice, and aisle orders that older versions repeated
+// when two peers reordered at once.
+function dedupeAisles(): void {
+  let changed = false;
+  ydoc.transact((tr) => {
+    pruneDuplicates(yCustomAisles, aisleKey);
+    pruneDuplicates(yAisleOrder, (a) => a);
+    // "garage" lost to "Garage": bring its items and corrections along
+    const known = new Map(knownAisles().map((a) => [aisleKey(a), a]));
+    const survivor = (a: Aisle) => known.get(aisleKey(a)) ?? a;
+    yItems.forEach((m) => {
+      const cat = m.get("category") as Aisle | undefined;
+      if (cat && survivor(cat) !== cat) m.set("category", survivor(cat));
+    });
+    yOverrides.forEach((cat, name) => {
+      if (survivor(cat) !== cat) yOverrides.set(name, survivor(cat));
+    });
+    changed = tr.changed.size > 0;
+  });
+  if (changed) flush();
+}
+
+// Collapse duplicate-named items (e.g. created by two peers adding the same
+// thing concurrently). Deterministic across peers — keep the earliest by
+// (ts, id), merge "checked" if any duplicate was checked, delete the rest — so
+// every peer converges on the same result.
 function dedupe(): void {
   const groups = new Map<string, string[]>();
   yItems.forEach((m, id) => {
@@ -266,6 +345,12 @@ function dedupe(): void {
     });
     const keep = ids[0];
     const anyChecked = ids.some((id) => yItems.get(id)!.get("checked"));
+    // if a duplicate was on screen, the merged item must not vanish either
+    const wasVisible = (id: string) =>
+      !yItems.get(id)!.get("checked") || sessionChecked.has(id);
+    if (historyLoaded && anyChecked && ids.some(wasVisible)) {
+      sessionChecked.add(keep);
+    }
     for (let i = 1; i < ids.length; i++) toDelete.push(ids[i]);
     if (anyChecked && !yItems.get(keep)!.get("checked")) toCheck.push(keep);
   }
@@ -299,12 +384,40 @@ export function renameItem(id: string, rawName: string): void {
   flush();
 }
 
-export function deleteItem(id: string): void {
-  const name = yItems.get(id)?.get("name") as string | undefined;
+/** What deleteItem removed, so restoreItem can bring it back. */
+export interface DeletedItem {
+  item: Item;
+  override?: Aisle;
+}
+
+export function deleteItem(id: string): DeletedItem | null {
+  const m = yItems.get(id);
+  if (!m) return null;
+  const item = itemFromMap(id, m);
+  const key = normalize(item.name);
+  const override = yOverrides.get(key);
   ydoc.transact(() => {
     yItems.delete(id);
     // also forget any manual aisle correction learned for this name
-    if (name) yOverrides.delete(normalize(name));
+    yOverrides.delete(key);
+  });
+  flush();
+  return { item, override };
+}
+
+/** Undo a deleteItem for everyone. No-op if the item was re-added meanwhile. */
+export function restoreItem({ item, override }: DeletedItem): void {
+  if (yItems.has(item.id) || findItemIdByName(item.name)) return;
+  const known = knownAisles();
+  const { id, ...fields } = item;
+  // its group may have been deleted in the meantime
+  if (!known.includes(fields.category)) fields.category = "Other";
+  const key = normalize(item.name);
+  ydoc.transact(() => {
+    yItems.set(id, new Y.Map<unknown>(Object.entries(fields)));
+    if (override && known.includes(override) && !yOverrides.has(key)) {
+      yOverrides.set(key, override);
+    }
   });
   flush();
 }
@@ -322,21 +435,27 @@ export function recategorize(id: string, category: Aisle): void {
   flush();
 }
 
-export function setAisleOrder(order: Aisle[]): void {
+/**
+ * Move an aisle to index `to` of the effective order. Only the moved aisle's
+ * position is written (halfway between its new neighbours), so moves made by
+ * several peers at once merge instead of overwriting or duplicating the order.
+ */
+export function moveAisle(category: Aisle, to: number): void {
+  const order = effectiveAisleOrder();
+  const from = order.indexOf(category);
+  if (from === -1 || to === from || to < 0 || to >= order.length) return;
+  order.splice(from, 1);
+  const pos = aislePositions();
+  const before = to > 0 ? pos.get(order[to - 1])! : pos.get(order[0])! - 2;
+  const after = to < order.length ? pos.get(order[to])! : before + 2;
+  const mid = (before + after) / 2;
+  order.splice(to, 0, category);
   ydoc.transact(() => {
-    yAisleOrder.delete(0, yAisleOrder.length);
-    yAisleOrder.insert(0, order);
+    if (before < mid && mid < after) yAislePos.set(category, mid);
+    // no room left between the neighbours: space everything out again
+    else order.forEach((a, i) => yAislePos.set(a, i));
   });
   flush();
-}
-
-export function moveAisle(category: Aisle, dir: -1 | 1): void {
-  const order = effectiveAisleOrder();
-  const i = order.indexOf(category);
-  const j = i + dir;
-  if (i === -1 || j < 0 || j >= order.length) return;
-  [order[i], order[j]] = [order[j], order[i]];
-  setAisleOrder(order);
 }
 
 // --- custom groups ------------------------------------------------------------
@@ -346,25 +465,29 @@ export function moveAisle(category: Aisle, dir: -1 | 1): void {
 export function addCustomAisle(rawName: string): void {
   const name = rawName.trim();
   if (!name) return;
-  const exists = knownAisles().some(
-    (a) => a.toLowerCase() === name.toLowerCase(),
-  );
-  if (exists) return;
-  yCustomAisles.push([name]);
+  if (knownAisles().some((a) => aisleKey(a) === aisleKey(name))) return;
+  ydoc.transact(() => {
+    const last = Math.max(...aislePositions().values());
+    yCustomAisles.push([name]);
+    yAislePos.set(name, last + 1);
+  });
   flush();
 }
 
 /** Delete a custom group; its items fall back to "Other". */
 export function deleteCustomAisle(name: Aisle): void {
-  const idx = customAisles().indexOf(name);
-  if (idx === -1) return;
+  if (!isCustomAisle(name)) return;
   ydoc.transact(() => {
-    yCustomAisles.delete(idx, 1);
+    // every copy, in case a concurrent duplicate isn't cleaned up yet
+    const all = yCustomAisles.toArray();
+    for (let i = all.length - 1; i >= 0; i--) {
+      if (aisleKey(all[i]) === aisleKey(name)) yCustomAisles.delete(i, 1);
+    }
     yItems.forEach((m) => {
       if (m.get("category") === name) m.set("category", "Other");
     });
-    const oi = yAisleOrder.toArray().indexOf(name);
-    if (oi !== -1) yAisleOrder.delete(oi, 1);
+    // stays in yAisleOrder: removing it there would shift the other aisles
+    yAislePos.delete(name);
   });
   flush();
 }
@@ -402,12 +525,14 @@ export function exportState(): ExportData {
       addedBy,
       ts,
     })),
-    aisleOrder: yAisleOrder.toArray(),
+    // empty while the household still uses the default layout
+    aisleOrder:
+      yAisleOrder.length || yAislePos.size ? effectiveAisleOrder() : [],
     overrides: Object.fromEntries(yOverrides.entries()) as Record<
       string,
       string
     >,
-    customAisles: yCustomAisles.toArray(),
+    customAisles: customAisles(),
   };
 }
 
@@ -419,6 +544,7 @@ export function importState(data: ExportData): void {
   ydoc.transact(() => {
     for (const id of [...yItems.keys()]) yItems.delete(id);
     yAisleOrder.delete(0, yAisleOrder.length);
+    for (const k of [...yAislePos.keys()]) yAislePos.delete(k);
     for (const k of [...yOverrides.keys()]) yOverrides.delete(k);
     yCustomAisles.delete(0, yCustomAisles.length);
 
@@ -432,7 +558,11 @@ export function importState(data: ExportData): void {
       m.set("ts", Number(it.ts ?? Date.now()));
     }
     if (Array.isArray(data.aisleOrder)) {
-      yAisleOrder.insert(0, data.aisleOrder.map(String));
+      // files exported by older versions can list aisles more than once
+      yAisleOrder.insert(
+        0,
+        uniqueBy(data.aisleOrder.map(String), (a) => a),
+      );
     }
     if (data.overrides) {
       for (const [k, v] of Object.entries(data.overrides)) {

@@ -20,7 +20,8 @@ converge with no lost updates.
 - **No duplicates** — adding a name that's already on the list won't create a
   second entry; if that item was checked off, re-adding it brings it back.
   Duplicates from concurrent edits are merged deterministically across peers.
-- **Delete** — swipe a row/card left to delete it, or use the long-press menu.
+- **Delete** — swipe a row left to delete it, or use the ⋮ menu. An undo bar
+  brings the item back for everyone.
 - **Shared learned overrides** — move an item to a different aisle once and the
   correction is remembered for that item name for _everyone_.
 - **Two views over one model** — List (grouped by aisle, tap to check) and
@@ -32,8 +33,9 @@ converge with no lost updates.
 - **Orthogonal checking** — checking an item ("got it") strikes it through and
   sinks it; it never changes the item's aisle.
 - **Completed-item visibility** — Settings offers _Always show_, _Always hide_,
-  or _Hide after restart_ (the **default**): the last keeps items you just
-  checked visible so a misclick is correctable, then hides them on reopen.
+  or _Hide after restart_ (the **default**): the last keeps items that
+  you or others just checked visible, so a misclick is correctable, then hides
+  them on reopen.
 - **Custom groups** — create your own aisles (e.g. "Garage") for things the
   auto-sorter can't place; items enter them only via a manual move. Shared
   across the chat. Deleting a group returns its items to _Other_.
@@ -127,7 +129,10 @@ public/
 - `items: Y.Map<id, Y.Map>` — `{ name, category, checked, addedBy, ts }`.
   `checked` is orthogonal to `category`. Per-item nested maps so a concurrent
   check and recategorize on the same item both survive.
-- `aisleOrder: Y.Array<string>` — custom store layout (empty ⇒ default order).
+- `aisleOrder: Y.Array<string>` — starting layout from an import (empty ⇒
+  default order). Reorders never rewrite it.
+- `aislePos: Y.Map<aisle, number>` — sort positions of moved aisles and custom
+  groups. A move writes one key, so concurrent moves merge.
 - `overrides: Y.Map<normalizedName, category>` — shared learned recategorizations.
 - `customAisles: Y.Array<string>` — user-created groups (shared). Categories are
   free strings, so an item's `category` may be a built-in key or a custom name.

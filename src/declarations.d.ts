@@ -9,7 +9,7 @@ declare module "y-webxdc" {
   }
 
   export interface WebxdcProviderOptions {
-    webxdc: typeof window.webxdc;
+    webxdc: Pick<typeof window.webxdc, "sendUpdate" | "setUpdateListener">;
     ydoc: Doc;
     getEditInfo: () => EditInfo;
     autosaveInterval: number;

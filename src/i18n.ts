@@ -39,6 +39,8 @@ const en: UIStrings = {
   menu_move: "Move to aisle…",
   menu_rename: "Rename",
   menu_delete: "Delete",
+  undo_deleted: "Deleted “{name}”",
+  undo_button: "Undo",
   sheet_move_label: "Move to aisle",
   manage_title: "Manage aisles",
   manage_subtitle:
@@ -93,6 +95,8 @@ const de: UIStrings = {
   menu_move: "In Gang verschieben…",
   menu_rename: "Umbenennen",
   menu_delete: "Löschen",
+  undo_deleted: "„{name}“ gelöscht",
+  undo_button: "Rückgängig",
   sheet_move_label: "In Gang verschieben",
   manage_title: "Gänge verwalten",
   manage_subtitle:

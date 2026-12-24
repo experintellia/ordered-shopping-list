@@ -1,11 +1,5 @@
 import { RefObject, useEffect, useRef, useState } from "react";
-import {
-  AisleGroup,
-  Item,
-  deleteItem,
-  recategorize,
-  toggleChecked,
-} from "../store";
+import { AisleGroup, Item, recategorize, toggleChecked } from "../store";
 import { Draggable, DraggableData } from "./draggable";
 import { firstName, useUI } from "./ui";
 
@@ -16,7 +10,7 @@ import { firstName, useUI } from "./ui";
 //  in the board view the whole card is draggable to move it between aisles.)
 const SWIPE_DELETE_AT = 120;
 
-function useRowGestures(id: string) {
+function useRowGestures(id: string, onDelete: (id: string) => void) {
   const [tx, setTx] = useState(0);
   const [animate, setAnimate] = useState(true);
   const st = useRef({
@@ -66,7 +60,7 @@ function useRowGestures(id: string) {
       onPointerUp: () => {
         const s = st.current;
         if (s.mode === "swipe") {
-          if (s.tx <= -SWIPE_DELETE_AT) deleteItem(id);
+          if (s.tx <= -SWIPE_DELETE_AT) onDelete(id);
           else settle(0);
         } else if (s.mode === "idle") {
           toggleChecked(id);
@@ -189,8 +183,12 @@ function Row(props: {
   item: Item;
   showWho: boolean;
   onOpenMenu: (id: string) => void;
+  onDelete: (id: string) => void;
 }) {
-  const { tx, animate, handlers } = useRowGestures(props.item.id);
+  const { tx, animate, handlers } = useRowGestures(
+    props.item.id,
+    props.onDelete,
+  );
   return (
     <li className="row-outer">
       <SwipeHint />
@@ -214,6 +212,7 @@ export function ListView(props: {
   groups: AisleGroup[];
   showWho: boolean;
   onOpenMenu: (id: string) => void;
+  onDelete: (id: string) => void;
 }) {
   const { label } = useUI();
   if (props.groups.length === 0) return <EmptyState />;
@@ -234,6 +233,7 @@ export function ListView(props: {
                   item={item}
                   showWho={props.showWho}
                   onOpenMenu={props.onOpenMenu}
+                  onDelete={props.onDelete}
                 />
               ))}
             </ul>
