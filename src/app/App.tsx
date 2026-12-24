@@ -217,7 +217,12 @@ export function App() {
   const [langPref, setLangPrefState] = useState<LangPref>(getLangPref());
   const [overlay, setOverlay] = useState<OverlayState>(null);
   const [deleted, setDeleted] = useState<DeletedItem | null>(null);
-  const onDelete = (id: string) => setDeleted(deleteItem(id));
+  const onDelete = (id: string) => {
+    // a swipe leaves the add field focused, and its suggestions would cover the
+    // undo bar
+    (document.activeElement as HTMLElement | null)?.blur();
+    setDeleted(deleteItem(id));
+  };
 
   const lang = resolveLang(langPref);
   const changeLang = (p: LangPref) => {
@@ -235,7 +240,7 @@ export function App() {
         onSettings={() => setOverlay({ kind: "settings" })}
         onManage={() => setOverlay({ kind: "manage" })}
       />
-      <main className="content">
+      <main className={"content" + (deleted ? " with-undo" : "")}>
         {view === "list" ? (
           <ListView
             groups={groups}

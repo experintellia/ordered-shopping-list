@@ -147,6 +147,10 @@ main.content {
   -webkit-overflow-scrolling: touch;
   padding: 4px 0 8px;
 }
+/* room to scroll the last row clear of the undo bar */
+main.content.with-undo {
+  padding-bottom: calc(var(--tap) + 24px);
+}
 
 .empty {
   text-align: center;
@@ -268,7 +272,6 @@ main.content {
   margin: -10px -10px -10px 0; /* tall target without a taller row */
   border-radius: 8px;
   cursor: pointer;
-  touch-action: none;
   user-select: none;
 }
 .item-menu-btn:active {

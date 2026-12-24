@@ -189,6 +189,83 @@ test("swipe a row left to delete it (feature I)", async ({ page }) => {
   await expect(page.locator(".undobar")).toHaveCount(0);
 });
 
+// Drag a finger (real touch events, so the browser scrolls or cancels itself).
+async function touchDrag(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: string, touchPoints: { x: number; y: number }[]) =>
+    cdp.send("Input.dispatchTouchEvent", { type: type as never, touchPoints });
+  await send("touchStart", [from]);
+  for (let i = 1; i <= 10; i++) {
+    await send("touchMove", [
+      {
+        x: from.x + ((to.x - from.x) * i) / 10,
+        y: from.y + ((to.y - from.y) * i) / 10,
+      },
+    ]);
+  }
+  await send("touchEnd", []);
+}
+
+async function swipeAway(page: Page, name: string) {
+  const b = (await row(page, name).boundingBox())!;
+  const y = b.y + b.height / 2;
+  await touchDrag(page, { x: b.x + 250, y }, { x: b.x + 30, y });
+  await expect(page.locator(".row", { hasText: name })).toHaveCount(0);
+}
+
+const MANY = Array.from({ length: 16 }, (_, i) => `Thing ${i + 10}`);
+
+test("undo works right after adding, with suggestions open", async ({
+  page,
+}) => {
+  await addItem(page, "Milk");
+  await row(page, "Milk").click(); // checked items become suggestions
+  await addItem(page, "Eggs");
+  await expect(page.locator(".suggestions")).toBeVisible();
+  await swipeAway(page, "Eggs");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, "Eggs")).toBeVisible();
+  await expect(row(page, "Milk")).toHaveClass(/checked/);
+});
+
+for (const view of ["List", "Columns"]) {
+  test(`the undo bar leaves the last item reachable: ${view}`, async ({
+    page,
+  }) => {
+    for (const n of MANY) await addItem(page, n);
+    await openItemMenu(page, MANY[0]);
+    await page.getByRole("button", { name: /Delete/ }).click();
+    await page.getByRole("button", { name: view }).click();
+    const last = page.locator(".row, .kcard").last();
+    await page
+      .locator(view === "List" ? "main.content" : ".board")
+      .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const item = (await last.boundingBox())!;
+    const bar = (await page.locator(".undobar").boundingBox())!;
+    expect(item.y + item.height).toBeLessThanOrEqual(bar.y);
+  });
+}
+
+test("the list scrolls when the touch starts on a ⋮ button", async ({
+  page,
+}) => {
+  for (const n of MANY) await addItem(page, n);
+  const main = page.locator("main.content");
+  await main.evaluate((el) => el.scrollTo(0, 0));
+  const b = (await page.locator(".item-menu-btn").nth(6).boundingBox())!;
+  const x = b.x + b.width / 2;
+  const y = b.y + b.height / 2;
+  await touchDrag(page, { x, y }, { x, y: y - 200 });
+  await expect
+    .poll(() => main.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(50);
+  await expect(page.locator(".sheet")).toHaveCount(0);
+});
+
 test("tap targets are at least 44 px", async ({ page }) => {
   await addItem(page, "Tomatoes");
   const expectTappable = async (selector: string) => {
