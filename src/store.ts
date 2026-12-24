@@ -141,8 +141,15 @@ function itemFromMap(id: string, m: Y.Map<unknown>): Item {
 }
 
 export function allItems(): Item[] {
+  // An item can point to a group that a peer deleted at the same time. Show it
+  // in Other, but don't write that: the group may just not have arrived yet.
+  const known = new Map(knownAisles().map((a) => [aisleKey(a), a]));
   const out: Item[] = [];
-  yItems.forEach((m, id) => out.push(itemFromMap(id, m)));
+  yItems.forEach((m, id) => {
+    const item = itemFromMap(id, m);
+    item.category = known.get(aisleKey(item.category)) ?? "Other";
+    out.push(item);
+  });
   return out;
 }
 
@@ -191,13 +198,9 @@ export interface AisleGroup {
 /** Items grouped by aisle in effective order. Within an aisle, unchecked items
  *  come first (checked sink to the bottom), then by insertion time. */
 export function itemsByAisle(): AisleGroup[] {
-  const order = effectiveAisleOrder();
   const byCat = new Map<Aisle, Item[]>();
-  for (const cat of order) byCat.set(cat, []);
-  for (const item of allItems()) {
-    if (!byCat.has(item.category)) byCat.set(item.category, []);
-    byCat.get(item.category)!.push(item);
-  }
+  for (const cat of effectiveAisleOrder()) byCat.set(cat, []);
+  for (const item of allItems()) byCat.get(item.category)!.push(item);
   const sortItems = (a: Item, b: Item) =>
     Number(a.checked) - Number(b.checked) || a.ts - b.ts;
   const groups: AisleGroup[] = [];
@@ -205,11 +208,6 @@ export function itemsByAisle(): AisleGroup[] {
     const items = byCat.get(cat)!.sort(sortItems);
     groups.push({ category: cat, items });
   }
-  groups.sort((a, b) => {
-    const ia = order.indexOf(a.category);
-    const ib = order.indexOf(b.category);
-    return (ia === -1 ? order.length : ia) - (ib === -1 ? order.length : ib);
-  });
   return groups;
 }
 
@@ -376,7 +374,17 @@ export function renameItem(id: string, rawName: string): void {
   const name = rawName.trim();
   const m = yItems.get(id);
   if (!m || !name) return;
+  const key = normalize(name);
   ydoc.transact(() => {
+    // Take over an item that already has this name. Unlike dedupe(), stay open
+    // if either is open: a purchase from earlier must not tick this one.
+    yItems.forEach((other, otherId) => {
+      if (otherId === id || normalize(other.get("name") as string) !== key) {
+        return;
+      }
+      if (!other.get("checked")) m.set("checked", false);
+      yItems.delete(otherId);
+    });
     m.set("name", name);
     // re-resolve category for the new name (respecting existing overrides)
     m.set("category", categorize(name, yOverrides, resolveLang()));

@@ -23,6 +23,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   everyone.
 - Deleting a group no longer reorders other aisles in lists imported from an
   older version.
+- Words like "nachos", "Chips", "Ananas" and "Lachs" are sorted into their aisle
+  instead of Other.
+- Undo can be tapped while the add field's suggestions are open.
+- Renaming an item to the name of one you already bought no longer ticks it.
+- Items moved into a group while someone else deletes it show up in Other.
 
 ### Added
 
