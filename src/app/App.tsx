@@ -258,7 +258,7 @@ export function App() {
         onSettings={() => setOverlay({ kind: "settings" })}
         onManage={() => setOverlay({ kind: "manage" })}
       />
-      <main className={"content" + (deleted ? " with-undo" : "")}>
+      <main className={"content " + view}>
         {view === "list" ? (
           <ListView
             groups={groups}

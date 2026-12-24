@@ -237,6 +237,7 @@ for (const view of ["List", "Columns"]) {
     page,
   }) => {
     for (const n of MANY) await addItem(page, n);
+    await page.clock.install();
     await openItemMenu(page, MANY[0]);
     await page.getByRole("button", { name: /Delete/ }).click();
     await page.getByRole("button", { name: view }).click();
@@ -247,6 +248,11 @@ for (const view of ["List", "Columns"]) {
     const item = (await last.boundingBox())!;
     const bar = (await page.locator(".undobar").boundingBox())!;
     expect(item.y + item.height).toBeLessThanOrEqual(bar.y);
+
+    // nothing moves under the finger when the bar goes away
+    await page.clock.fastForward(8000);
+    await expect(page.locator(".undobar")).toHaveCount(0);
+    expect((await last.boundingBox())!.y).toBe(item.y);
   });
 }
 
