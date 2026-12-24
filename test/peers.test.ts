@@ -189,6 +189,40 @@ describe("undo delete", () => {
   });
 });
 
+// Open bugs. it.fails passes while the bug exists and fails once it is fixed:
+// change it to a plain it() then.
+describe("known bugs", () => {
+  it.fails(
+    "renaming to a name bought earlier keeps the item open",
+    async () => {
+      const { room, a } = await twoPeers();
+      a.store.addItem("Milk");
+      a.store.toggleChecked(itemId(a, "Milk"));
+      await settle();
+      const reopened = await room.join("Alice");
+      reopened.store.addItem("Mlk");
+      reopened.store.renameItem(itemId(reopened, "Mlk"), "Milk");
+      await settle();
+      expect(reopened.store.allItems().map((i) => i.checked)).toEqual([false]);
+    },
+  );
+
+  it.fails(
+    "an item moved into a group a peer deletes goes to Other",
+    async () => {
+      const { a, b } = await twoPeers();
+      a.store.addCustomAisle("Garage");
+      a.store.addItem("Gizmo");
+      await settle();
+      b.offline();
+      b.store.recategorize(itemId(b, "Gizmo"), "Garage");
+      a.store.deleteCustomAisle("Garage");
+      await b.online();
+      expect(a.store.allItems().map((i) => i.category)).toEqual(["Other"]);
+    },
+  );
+});
+
 describe("importing files", () => {
   const file = (over: object) => ({
     version: 1 as const,

@@ -212,3 +212,136 @@ describe("dedupe (feature H)", () => {
     expect(items[0].checked).toBe(true); // checked merged from a duplicate
   });
 });
+
+describe("items", () => {
+  const only = () => {
+    expect(store.allItems()).toHaveLength(1);
+    return store.allItems()[0];
+  };
+
+  it("trims names, ignores blank ones and records who added the item", () => {
+    store.addItem("   ");
+    expect(store.allItems()).toEqual([]);
+    store.addItem("  Milk ");
+    expect(only()).toMatchObject({ name: "Milk", addedBy: "Alice" });
+  });
+
+  it("renaming sorts the item again and keeps its tick", () => {
+    store.addItem("Milk");
+    store.toggleChecked(only().id);
+    store.renameItem(only().id, "  Bananas ");
+    expect(only()).toMatchObject({
+      name: "Bananas",
+      category: "Produce",
+      checked: true,
+    });
+    store.renameItem(only().id, "  ");
+    expect(only().name).toBe("Bananas");
+  });
+
+  it("renaming to a corrected name uses the learned aisle", () => {
+    store.addItem("Pasta");
+    store.recategorize(only().id, "Snacks");
+    store.renameItem(only().id, "Milk"); // the correction for pasta stays
+    expect(only().category).toBe("Dairy & Eggs");
+    store.renameItem(only().id, "pastas");
+    expect(only().category).toBe("Snacks");
+  });
+
+  it("does nothing for an item that is already gone", () => {
+    store.addItem("Milk");
+    const before = store.exportState();
+    store.toggleChecked("gone");
+    store.renameItem("gone", "Bread");
+    store.recategorize("gone", "Snacks");
+    expect(store.deleteItem("gone")).toBeNull();
+    const after = store.exportState();
+    expect(after.items).toEqual(before.items);
+    expect(after.overrides).toEqual({});
+  });
+
+  it("undoing a delete puts the item in Other if its group is gone", () => {
+    store.addCustomAisle("Garage");
+    store.addItem("Gizmo");
+    store.recategorize(only().id, "Garage");
+    const deleted = store.deleteItem(only().id)!;
+    store.deleteCustomAisle("Garage");
+    store.restoreItem(deleted);
+    expect(only()).toMatchObject({ name: "Gizmo", category: "Other" });
+    expect(store.exportState().overrides).toEqual({});
+  });
+});
+
+describe("order", () => {
+  const item = (
+    name: string,
+    category: string,
+    checked: boolean,
+    ts: number,
+  ) => ({ name, category, checked, addedBy: "", ts });
+
+  it("sorts aisles by layout, and items by tick and then age", () => {
+    store.importState({
+      ...EMPTY,
+      items: [
+        item("Lost", "Deleted group", false, 1),
+        item("Bread", "Bakery", false, 2),
+        item("Pear", "Produce", false, 5),
+        item("Apple", "Produce", true, 3),
+        item("Plum", "Produce", false, 4),
+      ],
+    });
+    const groups = store
+      .itemsByAisle()
+      .filter((g) => g.items.length)
+      .map((g) => [g.category, ...g.items.map((i) => i.name)]);
+    expect(groups).toEqual([
+      ["Produce", "Plum", "Pear", "Apple"],
+      ["Bakery", "Bread"],
+      ["Deleted group", "Lost"], // unknown aisles stay visible, at the end
+    ]);
+  });
+
+  it("ignores moves to nowhere", () => {
+    const before = store.effectiveAisleOrder();
+    store.moveAisle("Produce", 0);
+    store.moveAisle("Produce", -1);
+    store.moveAisle("Produce", before.length);
+    store.moveAisle("No such aisle", 2);
+    expect(store.effectiveAisleOrder()).toEqual(before);
+    expect(store.exportState().aisleOrder).toEqual([]); // still the default
+  });
+
+  it("survives an export and import, with groups in between", () => {
+    store.addCustomAisle("Garage");
+    store.moveAisle("Garage", 2);
+    store.moveAisle("Other", 0);
+    const order = store.effectiveAisleOrder();
+    const file = JSON.parse(JSON.stringify(store.exportState()));
+    store.importState(EMPTY);
+    expect(store.effectiveAisleOrder()).not.toEqual(order);
+    store.importState(file);
+    expect(store.effectiveAisleOrder()).toEqual(order);
+  });
+});
+
+describe("import tolerance", () => {
+  it("fills in missing fields", () => {
+    store.importState({ version: 1, items: [{ name: "Milk" }] } as never);
+    const [milk] = store.allItems();
+    expect(milk).toMatchObject({
+      name: "Milk",
+      category: "Other",
+      checked: false,
+      addedBy: "",
+    });
+    expect(milk.ts).toBeGreaterThan(0);
+  });
+
+  it("rejects files from another format version", () => {
+    store.addItem("Milk");
+    const file = { ...EMPTY, version: 2 };
+    expect(() => store.importState(file as never)).toThrow();
+    expect(store.allItems()).toHaveLength(1);
+  });
+});
