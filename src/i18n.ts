@@ -137,7 +137,7 @@ const de: UIStrings = {
   import_invalid: "Diese Datei konnte nicht gelesen werden.",
 };
 
-const UI: Record<Lang, UIStrings> = { en, de };
+export const UI: Record<Lang, UIStrings> = { en, de };
 
 export function t(key: string, lang: Lang = resolveLang()): string {
   return UI[lang][key] ?? en[key] ?? key;

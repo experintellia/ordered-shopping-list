@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CATEGORIES, LANGUAGES } from "../src/categories";
 import { categorize, normalize } from "../src/categorizer";
 
 const noOverrides = new Map<string, string>();
@@ -103,4 +104,41 @@ describe("categorize (override precedence)", () => {
     const overrides = new Map<string, string>([["tomato", "Pantry & Baking"]]);
     expect(categorize("Tomatoes", overrides)).toBe("Pantry & Baking");
   });
+});
+
+// Open bug: normalize() strips the plural "s" from what people type but not from
+// these keywords, so they never match and "Chips" lands in Other in German.
+// Remove words here once they work; don't add new ones.
+// prettier-ignore
+const NEVER_MATCH: Record<string, string[]> = {
+  en: ["ribs", "molasses", "nachos", "matches", "eye drops", "contact lens"],
+  de: [
+    "ananas", "keks", "gehacktes", "gans", "lachs", "räucherlachs", "matjes",
+    "pommes", "cornflakes", "pils", "schnaps", "chips", "tortilla chips",
+    "nachos",
+  ],
+};
+
+describe.each(Object.keys(LANGUAGES))("keyword table: %s", (lang) => {
+  const pack = LANGUAGES[lang];
+  const entries = CATEGORIES.flatMap((c) => pack[c].map((k) => [k, c]));
+
+  it("sorts every keyword into the aisle it is listed under", () => {
+    // fails for a keyword that another aisle also lists, that normalize()
+    // rewrites, or that contains a longer keyword from another aisle
+    const wrong = entries
+      .filter(([word, aisle]) => categorize(word, noOverrides, lang) !== aisle)
+      .map(([word]) => word);
+    expect(entries.length).toBeGreaterThan(300);
+    expect(wrong).toEqual(NEVER_MATCH[lang]);
+  });
+
+  it("has keywords for every aisle except Other", () => {
+    const empty = CATEGORIES.filter((c) => pack[c].length === 0);
+    expect(empty.filter((c) => c !== "Other")).toEqual([]);
+  });
+});
+
+it("an unknown language falls back to the English keywords", () => {
+  expect(categorize("Milk", noOverrides, "fr")).toBe("Dairy & Eggs");
 });

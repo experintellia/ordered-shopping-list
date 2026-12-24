@@ -25,6 +25,7 @@ jobs:
       # resolved fresh (breaking) dependency versions on every run
       - run: npm ci
       - run: npm run check
+      - run: npm test
       - run: npm run build
 
       - name: Upload preview .xdc artifact

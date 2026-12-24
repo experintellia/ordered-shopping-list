@@ -2,7 +2,13 @@ import { vi } from "vitest";
 
 type Store = typeof import("../src/store");
 type Visibility = typeof import("../src/visibility");
-type Update = { payload: unknown };
+/** What the app hands to webxdc.sendUpdate() */
+type Update = {
+  payload: unknown;
+  document?: string;
+  summary?: string;
+  info?: string;
+};
 
 export interface Peer {
   store: Store;
@@ -68,5 +74,5 @@ export function makeRoom() {
     };
   }
 
-  return { join };
+  return { join, log };
 }

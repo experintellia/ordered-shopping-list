@@ -611,3 +611,66 @@ test("add field autocompletes from checked items (feature E)", async ({
   await expect(row(page, "Oat Milk")).toBeVisible();
   await expect(input).toHaveValue("");
 });
+
+test("two people see each other's changes live", async ({ page, context }) => {
+  // the mock host delivers updates between tabs of the same browser
+  const other = await context.newPage();
+  await other.goto("/#name=device1&addr=device1@local.host");
+  await expect(other.locator(".empty")).toBeVisible();
+
+  await addItem(page, "Milk");
+  await expect(row(other, "Milk")).toBeVisible();
+  await row(other, "Milk").click();
+  await expect(row(page, "Milk")).toHaveClass(/checked/);
+
+  await openItemMenu(page, "Milk");
+  await page.getByRole("button", { name: /Delete/ }).click();
+  await expect(other.locator(".empty")).toBeVisible();
+  await expect(other.locator(".undobar")).toHaveCount(0); // not their delete
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row(other, "Milk")).toHaveClass(/checked/);
+});
+
+test("scrolling the list by touch does not tick or delete items", async ({
+  page,
+}) => {
+  for (const n of MANY) await addItem(page, n);
+  const main = page.locator("main.content");
+  await main.evaluate((el) => el.scrollTo(0, 0));
+  const b = (await page.locator(".row").nth(6).boundingBox())!;
+  const x = b.x + b.width / 2;
+  const y = b.y + b.height / 2;
+  await touchDrag(page, { x, y }, { x: x - 20, y: y - 200 });
+  await expect
+    .poll(() => main.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(50);
+  await expect(page.locator(".row")).toHaveCount(MANY.length);
+  await expect(page.locator(".row.checked")).toHaveCount(0);
+});
+
+test("scrolling the board highlights the aisle in view", async ({ page }) => {
+  for (const n of ["Apples", "Bread", "Milk", "Soap"]) await addItem(page, n);
+  await page.getByRole("button", { name: "Columns" }).click();
+  await expect(page.locator(".chip.active")).toContainText("Produce");
+  await page.locator(".board").evaluate((el) => {
+    const second = el.querySelectorAll<HTMLElement>(".column")[1];
+    el.scrollTo(second.offsetLeft, 0);
+  });
+  await expect(page.locator(".chip.active")).toContainText("Bakery");
+});
+
+test("known bug: suggestions cover Undo when the add field is tapped", async ({
+  page,
+}) => {
+  test.fail(); // remove this line once the bug is fixed
+  await addItem(page, "Milk");
+  await row(page, "Milk").click(); // checked items become suggestions
+  await addItem(page, "Eggs");
+  await swipeAway(page, "Eggs");
+  const undo = page.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
+  await page.getByPlaceholder("Add an item…").click();
+  // a short timeout: the click waits for as long as something covers the button
+  await undo.click({ timeout: 2000 });
+  await expect(row(page, "Eggs")).toBeVisible();
+});

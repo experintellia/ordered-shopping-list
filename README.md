@@ -73,8 +73,12 @@ In Docker, also publish webxdc-dev's UI port (e.g. `--port 7000` → `-p 7000:70
 ### Unit / integration tests
 
 ```bash
-npm test             # categorizer, CRDT convergence, and DOM integration tests
+npm test             # categorizer, translations, several peers, chat messages, DOM
 ```
+
+Tests with several people (`makeRoom()` in `test/room.ts`) run the real store on
+each peer. Open bugs are recorded as tests too: `it.fails` / `test.fail()` passes
+while the bug exists and fails once it is fixed.
 
 ### End-to-end tests (Playwright)
 
