@@ -436,7 +436,7 @@ main.content.list,
 /* zero-height anchor above the add bar, so showing the bar moves nothing */
 .undo-anchor {
   position: relative;
-  z-index: 1;
+  z-index: 3; /* above the add bar's suggestions, so Undo can be tapped */
   flex: 0 0 auto;
   width: 100%;
   max-width: 640px;

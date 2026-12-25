@@ -12,9 +12,10 @@ import {
  * naive singularization so "tomatoes"/"tomato" share one override entry.
  */
 export function normalize(raw: string): string {
-  const base = raw.toLowerCase().trim().replace(/\s+/g, " ");
-  return singularize(base);
+  return singularize(simplify(raw));
 }
+
+const simplify = (raw: string) => raw.toLowerCase().trim().replace(/\s+/g, " ");
 
 // Naive English singularizer applied to the final word of the phrase. Good
 // enough for grocery items; not meant to be linguistically complete.
@@ -68,12 +69,14 @@ export function categorize(
   lang: string = DEFAULT_LANGUAGE,
 ): Category {
   const key = normalize(rawName);
+  const typed = simplify(rawName);
 
   const override = overrides.get(key);
   if (override) return override as Category;
 
   for (const [keyword, category] of keywordIndex(lang)) {
-    if (key.includes(keyword)) return category;
+    // also as typed: normalize() cuts the "s" off words like "Lachs" or "chips"
+    if (key.includes(keyword) || typed.includes(keyword)) return category;
   }
 
   return FALLBACK_CATEGORY;

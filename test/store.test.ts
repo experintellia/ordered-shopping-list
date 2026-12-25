@@ -248,6 +248,23 @@ describe("items", () => {
     expect(only().category).toBe("Snacks");
   });
 
+  it("renaming to a name on the list merges, open if either is open", () => {
+    for (const [renamed, other] of [
+      [true, false],
+      [false, true],
+      [true, true],
+    ]) {
+      store.importState(EMPTY);
+      store.addItem("Mlk");
+      store.addItem("Milk");
+      const [mlk, milk] = store.allItems();
+      if (renamed) store.toggleChecked(mlk.id);
+      if (other) store.toggleChecked(milk.id);
+      store.renameItem(mlk.id, "milk");
+      expect(only()).toMatchObject({ name: "milk", checked: renamed && other });
+    }
+  });
+
   it("does nothing for an item that is already gone", () => {
     store.addItem("Milk");
     const before = store.exportState();
@@ -298,7 +315,7 @@ describe("order", () => {
     expect(groups).toEqual([
       ["Produce", "Plum", "Pear", "Apple"],
       ["Bakery", "Bread"],
-      ["Deleted group", "Lost"], // unknown aisles stay visible, at the end
+      ["Other", "Lost"], // an unknown aisle must not hide its items
     ]);
   });
 

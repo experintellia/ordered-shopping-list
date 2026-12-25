@@ -106,31 +106,17 @@ describe("categorize (override precedence)", () => {
   });
 });
 
-// Open bug: normalize() strips the plural "s" from what people type but not from
-// these keywords, so they never match and "Chips" lands in Other in German.
-// Remove words here once they work; don't add new ones.
-// prettier-ignore
-const NEVER_MATCH: Record<string, string[]> = {
-  en: ["ribs", "molasses", "nachos", "matches", "eye drops", "contact lens"],
-  de: [
-    "ananas", "keks", "gehacktes", "gans", "lachs", "räucherlachs", "matjes",
-    "pommes", "cornflakes", "pils", "schnaps", "chips", "tortilla chips",
-    "nachos",
-  ],
-};
-
 describe.each(Object.keys(LANGUAGES))("keyword table: %s", (lang) => {
   const pack = LANGUAGES[lang];
   const entries = CATEGORIES.flatMap((c) => pack[c].map((k) => [k, c]));
 
   it("sorts every keyword into the aisle it is listed under", () => {
-    // fails for a keyword that another aisle also lists, that normalize()
-    // rewrites, or that contains a longer keyword from another aisle
+    // fails for a keyword that another aisle also lists, or that contains a longer keyword from another aisle
     const wrong = entries
       .filter(([word, aisle]) => categorize(word, noOverrides, lang) !== aisle)
       .map(([word]) => word);
     expect(entries.length).toBeGreaterThan(300);
-    expect(wrong).toEqual(NEVER_MATCH[lang]);
+    expect(wrong).toEqual([]);
   });
 
   it("has keywords for every aisle except Other", () => {

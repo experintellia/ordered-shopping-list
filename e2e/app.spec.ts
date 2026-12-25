@@ -659,10 +659,7 @@ test("scrolling the board highlights the aisle in view", async ({ page }) => {
   await expect(page.locator(".chip.active")).toContainText("Bakery");
 });
 
-test("known bug: suggestions cover Undo when the add field is tapped", async ({
-  page,
-}) => {
-  test.fail(); // remove this line once the bug is fixed
+test("undo stays reachable when the add field is tapped", async ({ page }) => {
   await addItem(page, "Milk");
   await row(page, "Milk").click(); // checked items become suggestions
   await addItem(page, "Eggs");
